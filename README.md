@@ -113,6 +113,45 @@ The first load attempt found the duplicate chapter 38 identifier (TypeDB rejecte
 the second key). A look at the loaded stubs found citations like "10 U.S.C.
 chapter ch1606"; stub chapters now read "10 U.S.C. chapter 1606".
 
+## Audit layer (drafting flaws)
+
+`usc-kg audit` reads the same XML and writes four more files next to the parse
+output. `usc-kg load` loads them when they are there.
+
+```bash
+usc-kg audit data/raw/xml/usc26.xml --out data/build   # about 10 seconds
+usc-kg load --recreate
+usc-kg query queries/audit.tql
+```
+
+| File | What it holds | Release 119-154 |
+|---|---|---|
+| `units.jsonl` | every subdivision below the section, with status and duplicate designations | 56,231 units, 25 repealed, 17 duplicates |
+| `flags.jsonl` | the OLRC's own error notes: "So in original" footnotes, and "References in Text" notes that say a cited provision was repealed or redesignated | 342 |
+| `definitions.jsonl` | defined terms with their scope phrase, and the provision a borrowed meaning comes from | 4,892 (493 borrowed) |
+| `sunsets.jsonl` | termination clauses with their date | 61 |
+
+New types in the schema: `unit` (a `provision`), `pinpoint-link` (a chunk's citation
+of a subdivision, inserted only when that subdivision exists, so a missing link is a
+dead pinpoint), `editorial-flag`/`flagging`, `definition`/`defining`/`borrowing`, and
+`sunset`/`sunsetting`.
+
+`queries/audit.tql` asks twelve questions: live sections that cite repealed,
+renumbered or absent sections (A1–A3); pinpoints to subdivisions that do not exist
+or are repealed (A4–A5); duplicate designations (A6); OLRC flags by category and the
+cross-reference ones in place (A7–A8); terms defined title-wide twice (B1);
+borrowed meanings, and ones borrowed from repealed provisions (B2–B3); and sunset
+dates already passed (C1).
+
+The queries find candidates, not findings. On release 119-154 most raw hits are
+deliberate references to old law ("as in effect before its repeal"), citations of
+other Acts that the citation parser reads as Title 26 sections (for example the
+NAIC model Act sections listed in §§ 4980C and 7702B), or errors the OLRC already
+notes. Each candidate needs the statute text read before it is called a flaw.
+
+The whole load, with the audit layer, took about 2 minutes on TypeDB CE 3.16.0-rc1.
+All twelve audit queries run and return answers.
+
 ## What the parser does
 
 - **Hierarchy:** title, subtitle, chapter, subchapter, part, subpart and section,

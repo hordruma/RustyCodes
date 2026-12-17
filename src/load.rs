@@ -195,6 +195,158 @@ fn reference_inserts(refs: &[(Ref, u64)]) -> Vec<String> {
         .collect()
 }
 
+// ------------------------------------------------------------------ audit layer
+fn audit_batches(build: &Path, provisions: &[Provision], refs: &[(Ref, u64)]) -> Result<Batches> {
+    use crate::audit::{Definition, Flag, Sunset, Unit};
+    let units: Vec<Unit> = read_jsonl(&build.join("units.jsonl"))?;
+    let flags: Vec<Flag> = read_jsonl(&build.join("flags.jsonl"))?;
+    let defs: Vec<Definition> = read_jsonl(&build.join("definitions.jsonl"))?;
+    let suns: Vec<Sunset> = read_jsonl(&build.join("sunsets.jsonl"))?;
+    let mut known: HashSet<String> = provisions.iter().map(|p| p.identifier.clone()).collect();
+    known.extend(units.iter().map(|u| u.identifier.clone()));
+    let unit_ids: HashSet<&str> = units.iter().map(|u| u.identifier.as_str()).collect();
+
+    let unit_inserts = units
+        .iter()
+        .map(|u| {
+            format!(
+                "insert $u isa unit, has identifier {}, has unit-kind {}, has num {}{}{}, has title-number \"26\", has is-stub false, has duplicate-designation {};",
+                q(&u.identifier),
+                q(&u.kind),
+                q(&u.num),
+                if u.heading.is_empty() { String::new() } else { format!(", has heading {}", q(&u.heading)) },
+                has("status", Some(&u.status)),
+                u.duplicate
+            )
+        })
+        .collect();
+    let unit_containment = units
+        .iter()
+        .map(|u| {
+            format!(
+                "match $p isa provision, has identifier {}; $u isa unit, has identifier {}; insert $x isa containment, links (container: $p, member: $u);",
+                q(&u.parent),
+                q(&u.identifier)
+            )
+        })
+        .collect();
+    // every Title 26 citation in operative text that names a subdivision: TypeDB links it
+    // to the unit only if that unit exists
+    let mut seen = HashSet::new();
+    let pinpoints = refs
+        .iter()
+        .filter(|(r, _)| r.context == "text" && r.citing_kind == "chunk" && r.target_title.as_deref() == Some("26") && !r.pinpoint.is_empty())
+        .filter(|(r, _)| seen.insert((r.citing.clone(), r.href.clone())))
+        .map(|(r, _)| {
+            format!(
+                "match $c isa chunk, has identifier {}; $u isa unit, has identifier {}; insert $l isa pinpoint-link, links (citing: $c, target: $u), has href {};",
+                q(&r.citing),
+                q(&r.href),
+                q(&r.href)
+            )
+        })
+        .collect();
+    let mut flag_inserts = Vec::new();
+    for f in &flags {
+        flag_inserts.push(format!(
+            "insert $f isa editorial-flag, has identifier {}, has flag-source {}, has flag-category {}, has flag-text {}{};",
+            q(&f.identifier),
+            q(&f.source),
+            q(&f.category),
+            q(&f.text),
+            if f.context.is_empty() { String::new() } else { format!(", has context-text {}", q(&f.context)) }
+        ));
+    }
+    let flagging = flags
+        .iter()
+        .filter_map(|f| {
+            let loc = [&f.location, &f.section].into_iter().find(|l| known.contains(l.as_str()))?;
+            Some(format!(
+                "match $f isa editorial-flag, has identifier {}; $p isa provision, has identifier {}; insert $x isa flagging, links (flag: $f, location: $p);",
+                q(&f.identifier),
+                q(loc)
+            ))
+        })
+        .collect();
+    let def_inserts = defs
+        .iter()
+        .map(|d| {
+            format!(
+                "insert $d isa definition, has identifier {}, has term {}, has definition-form {}, has scope-kind {}, has scope-phrase {}, has definition-text {}{}{};",
+                q(&d.identifier),
+                q(&d.term),
+                q(&d.form),
+                q(&d.scope_kind),
+                q(&d.scope_phrase),
+                q(&d.text),
+                d.lender_scope.as_ref().map(|x| format!(", has lender-scope {}", q(x))).unwrap_or_default(),
+                d.lender_text.as_ref().map(|x| format!(", has lender-text {}", q(x))).unwrap_or_default()
+            )
+        })
+        .collect();
+    let defining = defs
+        .iter()
+        .filter(|d| known.contains(&d.unit))
+        .map(|d| {
+            format!(
+                "match $d isa definition, has identifier {}; $p isa provision, has identifier {}; insert $x isa defining, links (definition: $d, definer: $p);",
+                q(&d.identifier),
+                q(&d.unit)
+            )
+        })
+        .collect();
+    let borrowing = defs
+        .iter()
+        .filter_map(|d| {
+            let href = d.lender_href.as_ref()?;
+            let sec = d.lender_section.as_ref()?;
+            let lender = if unit_ids.contains(href.as_str()) || known.contains(href) { href } else { sec };
+            if !known.contains(lender) {
+                return None;
+            }
+            Some(format!(
+                "match $d isa definition, has identifier {}; $p isa provision, has identifier {}; insert $x isa borrowing, links (borrower: $d, lender: $p), has href {};",
+                q(&d.identifier),
+                q(lender),
+                q(href)
+            ))
+        })
+        .collect();
+    let mut sunset_inserts = Vec::new();
+    for x in &suns {
+        sunset_inserts.push(format!(
+            "insert $s isa sunset, has identifier {}, has sunset-date {}, has sunset-year {}, has definition-text {};",
+            q(&x.identifier),
+            q(&x.date),
+            x.year,
+            q(&x.text)
+        ));
+    }
+    let sunsetting = suns
+        .iter()
+        .filter(|x| known.contains(&x.unit))
+        .map(|x| {
+            format!(
+                "match $s isa sunset, has identifier {}; $p isa provision, has identifier {}; insert $x isa sunsetting, links (clause: $s, subject: $p);",
+                q(&x.identifier),
+                q(&x.unit)
+            )
+        })
+        .collect();
+    Ok(vec![
+        ("70-units", unit_inserts),
+        ("71-unit-containment", unit_containment),
+        ("72-pinpoint-links", pinpoints),
+        ("73-editorial-flags", flag_inserts),
+        ("74-flagging", flagging),
+        ("75-definitions", def_inserts),
+        ("76-defining", defining),
+        ("77-borrowing", borrowing),
+        ("78-sunsets", sunset_inserts),
+        ("79-sunsetting", sunsetting),
+    ])
+}
+
 pub type Batches = Vec<(&'static str, Vec<String>)>;
 
 pub fn build_batches(build: &Path, include_notes: bool, skip_same_section: bool) -> Result<Batches> {
@@ -209,14 +361,17 @@ pub fn build_batches(build: &Path, include_notes: bool, skip_same_section: bool)
     let deduped = dedupe_refs(refs);
     let plain: Vec<Ref> = deduped.iter().map(|(r, _)| r.clone()).collect();
     let known: HashSet<String> = provisions.iter().map(|p| p.identifier.clone()).collect();
-    Ok(vec![
+    let audit = if build.join("units.jsonl").exists() { audit_batches(build, &provisions, &deduped)? } else { vec![] };
+    let mut batches: Batches = vec![
         ("10-provisions", provision_inserts(&provisions, &sections)),
         ("20-stubs", stub_inserts(&plain, &known)),
         ("30-containment", containment_inserts(&provisions)),
         ("40-chunks", chunk_inserts(&chunks)),
         ("50-external-authorities", external_inserts(&plain)),
         ("60-references", reference_inserts(&deduped)),
-    ])
+    ];
+    batches.extend(audit);
+    Ok(batches)
 }
 
 // ------------------------------------------------------------------ outputs

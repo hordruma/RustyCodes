@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC TEST FIXTURE for `usc-kg audit`. USLM structure, made-up words; NOT the
+     text of the Internal Revenue Code. -->
+<uscDoc xmlns="http://xml.house.gov/schemas/uslm/1.0" identifier="/us/usc/t26">
+  <main>
+    <title identifier="/us/usc/t26">
+      <num value="26">Title 26—</num><heading>SAMPLE</heading>
+      <section identifier="/us/usc/t26/s10">
+        <num value="10">§ 10.</num><heading> Sample definitions</heading>
+        <subsection identifier="/us/usc/t26/s10/a">
+          <num value="a">(a)</num><heading> Sample widget</heading>
+          <content>For purposes of this chapter, the term “sample widget” means any widget described in section 20(b).</content>
+        </subsection>
+        <subsection identifier="/us/usc/t26/s10/b">
+          <num value="b">(b)</num><heading> Borrowed term</heading>
+          <content>The term “sample gadget” has the meaning given such term by section 30(c)(1).<ref class="footnoteRef" idref="fn001">1</ref></content>
+        </subsection>
+        <subsection identifier="/us/usc/t26/s10/b">
+          <num value="b">(b)</num><heading> Second subsection b</heading>
+          <content>This subsection shall not apply to taxable years beginning after December 31, 2020.</content>
+        </subsection>
+        <note type="footnote" id="fn001"><p>1 So in original. Probably should be “section 30(c)(2)”.</p></note>
+      </section>
+    </title>
+  </main>
+</uscDoc>

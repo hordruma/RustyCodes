@@ -32,17 +32,17 @@ use crate::model::{Chunk, Provision, Ref, Section};
 /// Big units above the section.
 const HIERARCHY: [&str; 8] = ["title", "subtitle", "chapter", "subchapter", "part", "subpart", "division", "subdivision"];
 /// Units below the section.
-const SUBDIVISIONS: [&str; 8] = ["subsection", "paragraph", "subparagraph", "clause", "subclause", "item", "subitem", "subsubitem"];
+pub(crate) const SUBDIVISIONS: [&str; 8] = ["subsection", "paragraph", "subparagraph", "clause", "subclause", "item", "subitem", "subsubitem"];
 /// Elements never treated as operative text.
 const NON_OPERATIVE: [&str; 6] = ["notes", "note", "sourceCredit", "toc", "meta", "layout"];
 
 pub const DEFAULT_MAX_CHARS: usize = 6000;
 
-fn local<'a>(n: &Node<'a, '_>) -> &'a str {
+pub(crate) fn local<'a>(n: &Node<'a, '_>) -> &'a str {
     n.tag_name().name()
 }
 
-fn non_operative(name: &str) -> bool {
+pub(crate) fn non_operative(name: &str) -> bool {
     NON_OPERATIVE.contains(&name)
 }
 
@@ -57,7 +57,7 @@ pub fn norm(s: &str) -> String {
 }
 
 /// All text inside an element, untouched.
-fn raw_text(n: &Node) -> String {
+pub(crate) fn raw_text(n: &Node) -> String {
     n.descendants().filter(|d| d.is_text()).filter_map(|d| d.text()).collect()
 }
 
@@ -65,15 +65,15 @@ fn text_of(n: &Node) -> String {
     norm(&raw_text(n))
 }
 
-fn elements<'a, 'i>(n: &Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
+pub(crate) fn elements<'a, 'i>(n: &Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
     n.children().filter(|c| c.is_element())
 }
 
-fn child<'a, 'i>(n: &Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
+pub(crate) fn child<'a, 'i>(n: &Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
     elements(n).find(|c| local(c) == name)
 }
 
-fn num_of(n: &Node) -> String {
+pub(crate) fn num_of(n: &Node) -> String {
     match child(n, "num") {
         None => String::new(),
         Some(c) => match c.attribute("value") {
@@ -87,13 +87,13 @@ fn num_label(n: &Node) -> String {
     child(n, "num").map(|c| text_of(&c)).unwrap_or_default()
 }
 
-fn heading_of(n: &Node) -> String {
+pub(crate) fn heading_of(n: &Node) -> String {
     child(n, "heading")
         .map(|h| text_of(&h).trim_end_matches([' ', '.', '\u{2014}', '-']).to_string())
         .unwrap_or_default()
 }
 
-fn attr(n: &Node, name: &str) -> Option<String> {
+pub(crate) fn attr(n: &Node, name: &str) -> Option<String> {
     n.attribute(name).filter(|v| !v.is_empty()).map(str::to_string)
 }
 

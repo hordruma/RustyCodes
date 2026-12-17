@@ -40,6 +40,23 @@ define
   attribute ref-method, value string;        # "href" (OLRC link markup) or "text" (read from plain text)
   attribute ref-scope, value string;         # same-section, title-26, other-title, external
 
+  # audit layer (usc-kg audit; see src/audit.rs)
+  attribute unit-kind, value string;         # subsection, paragraph, subparagraph, clause, ...
+  attribute duplicate-designation, value boolean; # a second unit with the same number in the same place
+  attribute flag-source, value string;       # footnote ("So in original") or references-in-text
+  attribute flag-category, value string;     # wrong-cross-reference, duplicate-designation, ...
+  attribute flag-text, value string;
+  attribute context-text, value string;      # statute words just before a footnote mark
+  attribute term, value string;              # a defined term, lower case
+  attribute definition-form, value string;   # means, includes, meaning-given
+  attribute scope-kind, value string;        # title, chapter, section, ..., unstated
+  attribute scope-phrase, value string;      # "For purposes of this chapter"
+  attribute definition-text, value string;
+  attribute lender-scope, value string;      # title-26, other-title, other-act, unresolved
+  attribute lender-text, value string;
+  attribute sunset-date, value string;       # "December 31, 2025"
+  attribute sunset-year, value integer;
+
   # ---------------------------------------------------------------- hierarchy
   entity provision @abstract,
     owns identifier @key,
@@ -52,7 +69,11 @@ define
     owns is-stub,
     plays containment:container,
     plays containment:member,
-    plays reference:cited;
+    plays reference:cited,
+    plays flagging:location,
+    plays defining:definer,
+    plays borrowing:lender,
+    plays sunsetting:subject;
 
   entity title sub provision;
   entity subtitle sub provision;
@@ -61,6 +82,10 @@ define
   entity part sub provision;
   entity subpart sub provision;
   entity division sub provision;
+  entity unit sub provision,                 # subsection and below (audit layer)
+    owns unit-kind,
+    owns duplicate-designation,
+    plays pinpoint-link:target;
   entity subdivision sub provision;
 
   entity section sub provision,
@@ -81,7 +106,8 @@ define
     owns body-text,
     owns char-count,
     plays chunking:chunk,
-    plays reference:citing;
+    plays reference:citing,
+    plays pinpoint-link:citing;
 
   # ---------------------------------------------------------------- non-USC authorities
   entity external-authority,
@@ -109,3 +135,55 @@ define
     owns occurrences,
     owns ref-method,
     owns ref-scope;
+
+  # ---------------------------------------------------------------- audit layer
+  # A pinpoint citation ("section 401(k)(2)") linked to the exact unit it names.
+  # Loaded as match-insert, so a citation whose unit doesn't exist gets no link.
+  relation pinpoint-link,
+    relates citing,
+    relates target,
+    owns href;
+
+  entity editorial-flag,                     # the OLRC's own note of an error or a dead reference
+    owns identifier @key,
+    owns flag-source,
+    owns flag-category,
+    owns flag-text,
+    owns context-text,
+    plays flagging:flag;
+
+  relation flagging,
+    relates flag,
+    relates location;
+
+  entity definition,
+    owns identifier @key,
+    owns term,
+    owns definition-form,
+    owns scope-kind,
+    owns scope-phrase,
+    owns definition-text,
+    owns lender-scope,
+    owns lender-text,
+    plays defining:definition,
+    plays borrowing:borrower;
+
+  relation defining,                         # definition -> the unit or section that states it
+    relates definition,
+    relates definer;
+
+  relation borrowing,                        # "has the meaning given such term by section X"
+    relates borrower,
+    relates lender,                          # the section X (and the exact unit, if it exists)
+    owns href;
+
+  entity sunset,
+    owns identifier @key,
+    owns sunset-date,
+    owns sunset-year,
+    owns definition-text,
+    plays sunsetting:clause;
+
+  relation sunsetting,
+    relates clause,
+    relates subject;

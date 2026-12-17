@@ -1,0 +1,121 @@
+# Audit queries (TypeQL 3): drafting flaws and places worth a closer look.
+# Needs the audit layer: run `usc-kg audit` before `usc-kg load`.
+#   usc-kg query queries/audit.tql --limit 50
+# A "current" provision is one with no status attribute (repealed, renumbered,
+# reserved and omitted units carry one). Separate queries with `end;`.
+
+# A1. Current sections whose operative text cites a repealed Title 26 section.
+match
+  $s isa section, has citation $citing;
+  not { $s has status $x; };
+  $k isa chunking, links (section: $s, chunk: $c);
+  $r isa reference, links (citing: $c, cited: $t), has ref-text $words, has ref-scope "title-26";
+  $t isa section, has status "repealed", has citation $cited;
+fetch { "citing": $citing, "words": $words, "cites": $cited, "chunk": $c.identifier };
+end;
+
+# A2. Current sections citing a section that was renumbered (the old number is dead).
+match
+  $s isa section, has citation $citing;
+  not { $s has status $x; };
+  $k isa chunking, links (section: $s, chunk: $c);
+  $r isa reference, links (citing: $c, cited: $t), has ref-text $words;
+  $t isa section, has status "renumbered", has citation $cited;
+fetch { "citing": $citing, "words": $words, "cites": $cited };
+end;
+
+# A3. Current sections citing a Title 26 section that isn't in the Code at all.
+match
+  $s isa section, has citation $citing;
+  not { $s has status $x; };
+  $k isa chunking, links (section: $s, chunk: $c);
+  $r isa reference, links (citing: $c, cited: $t), has ref-text $words;
+  $t isa provision, has is-stub true, has title-number "26", has identifier $tid;
+fetch { "citing": $citing, "words": $words, "cites": $tid };
+end;
+
+# A4. Pinpoint citations ("section 401(k)(13)") whose subdivision doesn't exist in a
+#     current target section: TypeDB found no unit to link them to.
+match
+  $s isa section, has citation $citing;
+  not { $s has status $x; };
+  $k isa chunking, links (section: $s, chunk: $c);
+  $r isa reference, links (citing: $c, cited: $t), has pinpoint $pin, has href $h, has ref-text $words, has ref-scope $scope;
+  $t isa section, has citation $cited;
+  not { $t has status $y; };
+  not { $l isa pinpoint-link, links (citing: $c), has href $h; };
+fetch { "citing": $citing, "words": $words, "scope": $scope, "target": $cited, "pinpoint": $pin, "href": $h };
+end;
+
+# A5. Pinpoint citations that land on a subdivision marked repealed.
+match
+  $s isa section, has citation $citing;
+  not { $s has status $x; };
+  $k isa chunking, links (section: $s, chunk: $c);
+  $l isa pinpoint-link, links (citing: $c, target: $u), has href $h;
+  $u isa unit, has status "repealed";
+fetch { "citing": $citing, "target": $h };
+end;
+
+# A6. Two subdivisions with the same designation in the same place.
+match
+  $u isa unit, has duplicate-designation true, has identifier $id;
+fetch { "unit": $id, "kind": $u.unit-kind };
+end;
+
+# A7. The OLRC's own error flags, by category.
+match
+  $f isa editorial-flag, has flag-category $cat;
+reduce $n = count groupby $cat;
+end;
+
+# A8. OLRC flags of wrong, ambiguous or missing cross-references and duplicate numbering.
+match
+  $f isa editorial-flag, has flag-category $cat, has flag-text $t;
+  { $cat == "wrong-cross-reference"; } or { $cat == "nonexistent-provision"; } or
+  { $cat == "duplicate-designation"; } or { $cat == "ambiguous-reference"; };
+  $x isa flagging, links (flag: $f, location: $p);
+  $p has identifier $where;
+fetch { "category": $cat, "flag": $t, "where": $where, "context": $f.context-text };
+end;
+
+# B1. Terms with a title-wide definition in more than one place.
+match
+  $d1 isa definition, has term $term, has scope-kind "title";
+  $d2 isa definition, has term $term, has scope-kind "title";
+  $x1 isa defining, links (definition: $d1, definer: $p1);
+  $x2 isa defining, links (definition: $d2, definer: $p2);
+  $p1 has identifier $a;
+  $p2 has identifier $b;
+  $a < $b;
+fetch { "term": $term, "first": $a, "second": $b };
+end;
+
+# B2. Definitions by reference: what the borrowed meaning points at.
+match
+  $d isa definition, has term $term, has lender-scope "title-26";
+  $b isa borrowing, links (borrower: $d, lender: $p), has href $h;
+  $x isa defining, links (definition: $d, definer: $q);
+  $q has identifier $where;
+  $p has identifier $lender;
+fetch { "term": $term, "in": $where, "href": $h, "linked-to": $lender };
+end;
+
+# B3. Borrowed meanings whose source was repealed.
+match
+  $d isa definition, has term $term;
+  $b isa borrowing, links (borrower: $d, lender: $p), has href $h;
+  $p has status "repealed";
+  $x isa defining, links (definition: $d, definer: $q);
+  $q has identifier $where;
+fetch { "term": $term, "in": $where, "borrows-from": $h };
+end;
+
+# C1. Termination dates already passed, by section.
+match
+  $z isa sunset, has sunset-year $y, has sunset-date $date;
+  $y < 2026;
+  $x isa sunsetting, links (clause: $z, subject: $p);
+  $p has identifier $where;
+fetch { "where": $where, "date": $date };
+end;

@@ -253,3 +253,33 @@ fn cite_hierarchy() {
 fn cite_text_inside_links_not_double_counted() {
     assert!(cites(&format!("section 7545 of {}", cite::MASK)).is_empty());
 }
+
+// ------------------------------------------------------------ audit layer
+#[test]
+fn audit_layer_facts() {
+    use crate::audit::{Definition, Flag, Sunset, Unit};
+    let xml = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sample_audit.xml");
+    let dir = std::env::temp_dir().join(format!("usc-kg-audit-test-{}", std::process::id()));
+    crate::audit::run(&xml, &dir).unwrap();
+    let units: Vec<Unit> = load::read_jsonl(&dir.join("units.jsonl")).unwrap();
+    let flags: Vec<Flag> = load::read_jsonl(&dir.join("flags.jsonl")).unwrap();
+    let defs: Vec<Definition> = load::read_jsonl(&dir.join("definitions.jsonl")).unwrap();
+    let suns: Vec<Sunset> = load::read_jsonl(&dir.join("sunsets.jsonl")).unwrap();
+    // two subsections designated (b): the second is marked and gets its own identifier
+    assert_eq!(units.len(), 3);
+    assert_eq!(units.iter().filter(|u| u.duplicate).count(), 1);
+    assert!(units.iter().any(|u| u.identifier == "/us/usc/t26/s10/b~2"));
+    // the OLRC footnote is read as a wrong cross-reference
+    assert_eq!(flags.len(), 1);
+    assert_eq!(flags[0].category, "wrong-cross-reference");
+    // one plain definition with its scope, one borrowed from section 30(c)(1)
+    let widget = defs.iter().find(|d| d.term == "sample widget").unwrap();
+    assert_eq!((widget.form.as_str(), widget.scope_kind.as_str()), ("means", "chapter"));
+    let gadget = defs.iter().find(|d| d.term == "sample gadget").unwrap();
+    assert_eq!(gadget.form, "meaning-given");
+    assert_eq!(gadget.lender_href.as_deref(), Some("/us/usc/t26/s30/c/1"));
+    // the sunset clause and its year
+    assert_eq!(suns.len(), 1);
+    assert_eq!(suns[0].year, 2020);
+    let _ = std::fs::remove_dir_all(&dir);
+}

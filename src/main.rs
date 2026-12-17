@@ -8,6 +8,7 @@
 //!   usc-kg load --recreate                         load into a running TypeDB 3.x server
 //!   usc-kg query queries/examples.tql              run read queries against it
 
+mod audit;
 mod cite;
 mod fetch;
 mod load;
@@ -65,6 +66,13 @@ enum Cmd {
         /// largest chunk in characters
         #[arg(long, default_value_t = parse::DEFAULT_MAX_CHARS)]
         max_chars: usize,
+    },
+    /// Extract audit facts (subdivisions, OLRC editorial flags, definitions, sunsets) into the build folder
+    Audit {
+        /// USLM XML file for Title 26
+        xml: PathBuf,
+        #[arg(long, default_value = "data/build")]
+        out: PathBuf,
     },
     /// Parse the schema and every generated query with TypeDB's TypeQL parser (no server needed)
     Check {
@@ -127,6 +135,11 @@ async fn main() -> Result<()> {
         Cmd::Fetch { out, zip, release_point } => fetch::run(&out, zip.as_deref(), release_point.as_deref()),
         Cmd::Parse { xml, out, max_chars } => {
             let stats = parse::parse(&xml, &out, max_chars)?;
+            println!("{}", serde_json::to_string_pretty(&stats)?);
+            Ok(())
+        }
+        Cmd::Audit { xml, out } => {
+            let stats = audit::run(&xml, &out)?;
             println!("{}", serde_json::to_string_pretty(&stats)?);
             Ok(())
         }
