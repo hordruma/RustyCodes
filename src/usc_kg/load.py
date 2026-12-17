@@ -120,15 +120,18 @@ def reference_inserts(refs: list[dict]) -> Iterator[str]:
                f"insert $r isa reference, links (citing: $a, cited: $b)"
                + has("href", r["href"]) + has("ref-text", r["ref_text"]) + has("pinpoint", r["pinpoint"])
                + has("ref-context", r["context"]) + has("source-unit", r["source_unit"])
-               + has("occurrences", r["occurrences"], "int") + ";")
+               + has("occurrences", r["occurrences"], "int") + has("ref-method", r.get("method"))
+               + has("ref-scope", r.get("scope")) + ";")
 
 
-def build_batches(build: Path, include_notes: bool) -> list[tuple[str, list[str]]]:
+def build_batches(build: Path, include_notes: bool,
+                  skip_same_section: bool = False) -> list[tuple[str, list[str]]]:
     provisions = list(read_jsonl(build / "provisions.jsonl"))
     sections = {s["identifier"]: s for s in read_jsonl(build / "sections.jsonl")}
     chunks = list(read_jsonl(build / "chunks.jsonl"))
     refs = [r for r in read_jsonl(build / "references.jsonl")
-            if include_notes or r["context"] == "text"]
+            if (include_notes or r["context"] == "text")
+            and not (skip_same_section and r.get("scope") == "same-section")]
     refs = dedupe_refs(refs)
     known = {p["identifier"] for p in provisions}
     return [
@@ -186,6 +189,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--schema", default="schema/schema.tql")
     ap.add_argument("--emit", metavar="DIR", help="write TypeQL files here")
     ap.add_argument("--load", action="store_true", help="load into a running TypeDB server")
+    ap.add_argument("--skip-same-section", action="store_true",
+                    help="leave out citations from a section to its own subdivisions")
     ap.add_argument("--include-notes", action="store_true",
                     help="also load references found in statutory/editorial notes")
     ap.add_argument("--address", default="localhost:1729")
@@ -198,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
     if not (args.emit or args.load):
         ap.error("choose --emit DIR and/or --load")
 
-    batches = build_batches(Path(args.build), args.include_notes)
+    batches = build_batches(Path(args.build), args.include_notes, args.skip_same_section)
     if args.emit:
         emit(batches, Path(args.schema), Path(args.emit))
     if args.load:

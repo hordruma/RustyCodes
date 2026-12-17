@@ -37,6 +37,8 @@ define
   attribute source-unit, value string;       # identifier of the subdivision the citation sits in
   attribute occurrences, value integer;      # times the same citation repeats in the same chunk
   attribute authority-kind, value string;    # public-law, statute-at-large, act, cfr, other
+  attribute ref-method, value string;        # "href" (OLRC link markup) or "text" (read from plain text)
+  attribute ref-scope, value string;         # same-section, title-26, other-title, external
 
   # ---------------------------------------------------------------- hierarchy
   entity provision @abstract,
@@ -104,4 +106,6 @@ define
     owns pinpoint,
     owns ref-context,
     owns source-unit,
-    owns occurrences;
+    owns occurrences,
+    owns ref-method,
+    owns ref-scope;

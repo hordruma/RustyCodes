@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from usc_kg import load, parse  # noqa: E402
+from usc_kg import cite, load, parse  # noqa: E402
 
 FIXTURE = ROOT / "tests" / "fixtures" / "sample_usc26.xml"
 
@@ -116,6 +116,68 @@ class PipelineTests(unittest.TestCase):
 
     def test_string_escaping(self):
         self.assertEqual(load.q('say "hi" \\ there'), '"say \\"hi\\" \\\\ there"')
+
+
+class PlainTextCitationTests(unittest.TestCase):
+    """Title 26 cites itself in plain text; these are made-up sentences."""
+
+    @classmethod
+    def setUpClass(cls):
+        provs = [{"identifier": "/us/usc/t26", "kind": "title", "num": "26", "parent": None,
+                  "title_number": "26"},
+                 {"identifier": "/us/usc/t26/stA", "kind": "subtitle", "num": "A",
+                  "parent": "/us/usc/t26", "title_number": "26"},
+                 {"identifier": "/us/usc/t26/stA/ch1", "kind": "chapter", "num": "1",
+                  "parent": "/us/usc/t26/stA", "title_number": "26"},
+                 {"identifier": "/us/usc/t26/stA/ch1/schA", "kind": "subchapter", "num": "A",
+                  "parent": "/us/usc/t26/stA/ch1", "title_number": "26"},
+                 {"identifier": "/us/usc/t26/stA/ch1/schB", "kind": "subchapter", "num": "B",
+                  "parent": "/us/usc/t26/stA/ch1", "title_number": "26"}]
+        for n in ["1", "2", "3", "4", "5", "401", "403", "408", "1400Z-2"]:
+            provs.append({"identifier": f"/us/usc/t26/s{n}", "kind": "section", "num": n,
+                          "parent": "/us/usc/t26/stA/ch1/schA", "title_number": "26"})
+        cls.ix = cite.Index.build(provs)
+        cls.ctx = cite.Context("/us/usc/t26/s4", "/us/usc/t26/s4/b/2",
+                               ("b", "2"), ("subsection", "paragraph"))
+
+    def cites(self, text):
+        return [(r["target_id"].rsplit("/", 1)[-1], r["pinpoint"], r["scope"])
+                for r in cite.extract(text, self.ctx, self.ix)]
+
+    def test_section_with_pinpoint(self):
+        self.assertEqual(self.cites("as defined in section 401(k)(2)."), [("s401", "(k)(2)", "title-26")])
+
+    def test_list_and_range(self):
+        got = self.cites("under sections 401(a), 403(a), and 408 and sections 1 through 3")
+        self.assertEqual([g[0] for g in got], ["s401", "s403", "s408", "s1", "s2", "s3"])
+
+    def test_other_act_skipped_and_other_title_kept(self):
+        self.assertEqual(self.cites("section 1902 of the Social Security Act"), [])
+        self.assertEqual(self.cites("section 5 or 6 (as the case may be) of the Peace Corps Act"), [])
+        self.assertEqual(self.cites("section 1324 of title 31"), [("s1324", "", "other-title")])
+        self.assertEqual(self.cites("section 500.20(s)(1) of title 29, Code of Federal Regulations"), [])
+
+    def test_numbers_that_are_not_sections(self):
+        self.assertEqual(self.cites("under section 4101, 4.3 cents per gallon"), [("s4101", "", "title-26")])
+
+    def test_chains_and_relative(self):
+        self.assertEqual(self.cites("subparagraph (F) of section 1(a)"), [("s1", "(a)(F)", "title-26")])
+        self.assertEqual(self.cites("paragraph (3)"), [("s4", "(b)(3)", "same-section")])
+        self.assertEqual(self.cites("subsection (c)(1) of this section"), [("s4", "(c)(1)", "same-section")])
+        self.assertEqual(self.cites("subparagraph (A) or (B)"),
+                         [("s4", "(b)(2)(A)", "same-section"), ("s4", "(b)(2)(B)", "same-section")])
+
+    def test_dashed_section_number(self):
+        self.assertEqual(self.cites("section 1400Z\u20132(a)"), [("s1400Z-2", "(a)", "title-26")])
+
+    def test_hierarchy(self):
+        self.assertEqual(self.cites("for purposes of this chapter"), [("ch1", "", "title-26")])
+        self.assertEqual(self.cites("subchapter B of chapter 1"), [("schB", "", "title-26")])
+        self.assertEqual(self.cites("subchapter B"), [("schB", "", "title-26")])
+        self.assertEqual(self.cites("part A of title XVIII of the Social Security Act"), [])
+
+    def test_text_inside_links_is_not_double_counted(self):
+        self.assertEqual(self.cites(f"section 7545 of {cite.MASK}"), [])
 
 
 if __name__ == "__main__":

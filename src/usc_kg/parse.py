@@ -24,6 +24,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import cite
+
 USLM_NS = "http://xml.house.gov/schemas/uslm/1.0"
 
 # Big units above the section.
@@ -131,6 +133,8 @@ class Atom:
     depth: int
     text: str
     refs: list[dict] = field(default_factory=list)
+    masked: str = ""           # text with <ref> links blanked, for plain-text citation search
+    kinds: tuple[str, ...] = ()  # element names along path
 
 
 def _collect_refs(el: ET.Element, unit_id: str, context: str) -> list[dict]:
@@ -142,24 +146,41 @@ def _collect_refs(el: ET.Element, unit_id: str, context: str) -> list[dict]:
     return out
 
 
-def _segment_text(el: ET.Element) -> str:
-    """Text of a content element, leaving out inline notes and footnotes."""
+def _segment_text(el: ET.Element) -> tuple[str, str]:
+    """Text of a content element, leaving out inline notes and footnotes.
+    Returns (text, masked) where masked has each <ref href> link replaced by a marker."""
     parts: list[str] = []
+    masked: list[str] = []
+
+    def add(t):
+        parts.append(t)
+        masked.append(t)
 
     def walk(e: ET.Element):
-        if local(e.tag) in NON_OPERATIVE:
-            if e.tail:
-                parts.append(e.tail)
+        name = local(e.tag)
+        if name in NON_OPERATIVE:
+            if e.tail and e is not el:
+                add(e.tail)
             return
-        if e.text:
-            parts.append(e.text)
-        for c in e:
-            walk(c)
+        if name == "ref" and not e.get("href") and ("footnoteRef" in (e.get("class") or "")
+                                                     or e.get("idref")):
+            if e.tail and e is not el:  # footnote marker: drop the number, keep what follows
+                add(e.tail)
+            return
+        if name == "ref" and e.get("href"):
+            t = "".join(e.itertext())
+            parts.append(t)
+            masked.append(f" {cite.MASK} ")
+        else:
+            if e.text:
+                add(e.text)
+            for c in e:
+                walk(c)
         if e.tail and e is not el:
-            parts.append(e.tail)
+            add(e.tail)
 
     walk(el)
-    return norm("".join(parts))
+    return norm("".join(parts)), norm("".join(masked))
 
 
 def _segment_refs(el: ET.Element, unit_id: str) -> list[dict]:
@@ -178,29 +199,31 @@ def _segment_refs(el: ET.Element, unit_id: str) -> list[dict]:
     return out
 
 
-def body_atoms(el: ET.Element, path: tuple[str, ...], depth: int) -> list[Atom]:
+def body_atoms(el: ET.Element, path: tuple[str, ...], depth: int,
+               kinds: tuple[str, ...] = ()) -> list[Atom]:
     atoms: list[Atom] = []
     unit_id = path[-1] if path else el.get("identifier", "")
     if depth > 0:  # a subdivision: emit its label line
         label = " ".join(x for x in [num_label(el), heading_of(el)] if x)
         if label:
-            atoms.append(Atom(path, depth, label))
+            atoms.append(Atom(path, depth, label, masked=label, kinds=kinds))
     for c in el:
         name = local(c.tag)
         if name in ("num", "heading") or name in NON_OPERATIVE:
             continue
         if name in SUBDIVISIONS:
             cid = c.get("identifier") or f"{unit_id}/{num_of(c)}"
-            atoms.extend(body_atoms(c, path + (cid,), depth + 1))
+            atoms.extend(body_atoms(c, path + (cid,), depth + 1, kinds + (name,)))
         else:
-            t = _segment_text(c)
+            t, mk = _segment_text(c)
             if t:
-                atoms.append(Atom(path, depth, t, _segment_refs(c, unit_id)))
+                atoms.append(Atom(path, depth, t, _segment_refs(c, unit_id), mk, kinds))
     # a unit with no heading starts its first line with its number: "(1) for sample filers ..."
     if depth > 0 and not heading_of(el) and len(atoms) > 1 and atoms[0].path == path \
             and atoms[1].path == path and not atoms[0].refs:
         first, second = atoms[0], atoms[1]
-        atoms[:2] = [Atom(path, depth, f"{first.text} {second.text}", second.refs)]
+        atoms[:2] = [Atom(path, depth, f"{first.text} {second.text}", second.refs,
+                          f"{first.masked} {second.masked}", kinds)]
     return atoms
 
 
@@ -233,7 +256,7 @@ def _split_long_atom(a: Atom, max_chars: int) -> list[list[Atom]]:
     for p in pieces:
         mine = [r for r in remaining if r["ref_text"] and r["ref_text"] in p]
         remaining = [r for r in remaining if r not in mine]
-        out.append([Atom(a.path, a.depth, p, mine)])
+        out.append([Atom(a.path, a.depth, p, mine, "", a.kinds)])
     if remaining:  # refs whose text we could not place go with the first piece
         out[0][0].refs.extend(remaining)
     return out
@@ -308,7 +331,8 @@ def parse(xml_path: Path, out_dir: Path, max_chars: int = DEFAULT_MAX_CHARS) -> 
 
     provisions, sections, chunks, refs = [], [], [], []
     order = 0
-    for el, kind, parent in walk_hierarchy(root):
+    units = list(walk_hierarchy(root))
+    for el, kind, parent in units:
         order += 1
         num = num_of(el)
         ident = el.get("identifier") or (f"{parent}/{kind}{num}" if parent else f"/{kind}{num}")
@@ -321,10 +345,22 @@ def parse(xml_path: Path, out_dir: Path, max_chars: int = DEFAULT_MAX_CHARS) -> 
         provisions.append({"identifier": ident, "kind": kind, "num": num, "heading": heading,
                            "parent": parent, "status": status, "order": order,
                            "citation": citation, "title_number": title_no})
+
+    index = cite.Index.build(provisions)
+    for (el, kind, parent), prov in zip(units, provisions):
         if kind != "section":
             continue
+        ident, num, heading, status, citation = (prov["identifier"], prov["num"], prov["heading"],
+                                                 prov["status"], prov["citation"])
 
         atoms = body_atoms(el, (), 0)
+        for a in atoms:
+            for r in a.refs:
+                r["method"] = "href"
+            if a.masked:
+                ctx = cite.Context(ident, a.path[-1] if a.path else ident,
+                                   tuple(x.rsplit("/", 1)[-1] for x in a.path), a.kinds)
+                a.refs.extend(cite.extract(a.masked, ctx, index))
         text = _render(atoms)
         sc = el.find(f"{{{USLM_NS}}}sourceCredit")
         if sc is None:
@@ -343,13 +379,18 @@ def parse(xml_path: Path, out_dir: Path, max_chars: int = DEFAULT_MAX_CHARS) -> 
             })
             for a in ch_atoms:
                 for r in a.refs:
-                    refs.append({"citing": cid, "citing_kind": "chunk", **r, **parse_href(r["href"])})
+                    if r.get("method") == "text":
+                        refs.append({"citing": cid, "citing_kind": "chunk", **r})
+                    else:
+                        refs.append({"citing": cid, "citing_kind": "chunk", **r,
+                                     **parse_href(r["href"])})
 
         # references inside notes: attribute them to the section itself
         for c in el:
             if local(c.tag) in ("notes", "note", "sourceCredit"):
                 for r in _collect_refs(c, ident, "note"):
-                    refs.append({"citing": ident, "citing_kind": "section", **r, **parse_href(r["href"])})
+                    refs.append({"citing": ident, "citing_kind": "section", "method": "href",
+                                 **r, **parse_href(r["href"])})
 
         sections.append({"identifier": ident, "num": num, "heading": heading, "citation": citation,
                          "status": status, "parent": parent, "text": text,
@@ -357,8 +398,18 @@ def parse(xml_path: Path, out_dir: Path, max_chars: int = DEFAULT_MAX_CHARS) -> 
                          "chunk_count": len(sec_chunks), "char_count": len(text)})
 
     known = {p["identifier"] for p in provisions}
+    chunk_section = {c["identifier"]: c["section"] for c in chunks}
     for r in refs:
         r["resolved_in_corpus"] = r["target_id"] in known
+        if "scope" not in r:
+            if r["target_kind"] != "usc":
+                r["scope"] = "external"
+            elif r["target_title"] != "26":
+                r["scope"] = "other-title"
+            elif chunk_section.get(r["citing"], r["citing"]) == r["target_id"]:
+                r["scope"] = "same-section"
+            else:
+                r["scope"] = "title-26"
 
     def dump(name, rows):
         with open(out_dir / name, "w", encoding="utf-8") as fh:
@@ -371,9 +422,9 @@ def parse(xml_path: Path, out_dir: Path, max_chars: int = DEFAULT_MAX_CHARS) -> 
     dump("references.jsonl", refs)
 
     text_refs = [r for r in refs if r["context"] == "text"]
-    chunk_section = {c["identifier"]: c["section"] for c in chunks}
     s2s = {(chunk_section[r["citing"]], r["target_id"])
-           for r in text_refs if r["target_type"] == "section"}
+           for r in text_refs if r["target_type"] == "section" and r["scope"] != "same-section"}
+    in_t26 = {(a, b) for a, b in s2s if b.startswith("/us/usc/t26/")}
     stats = {
         "source_file": xml_path.name,
         "max_chunk_chars": max_chars,
@@ -384,16 +435,16 @@ def parse(xml_path: Path, out_dir: Path, max_chars: int = DEFAULT_MAX_CHARS) -> 
         "references_total": len(refs),
         "references_in_text": len(text_refs),
         "references_in_notes": len(refs) - len(text_refs),
+        "text_references_by_method": dict(Counter(r["method"] for r in text_refs)),
+        "text_references_by_scope": dict(Counter(r["scope"] for r in text_refs)),
         "text_references_by_target_kind": dict(Counter(r["target_kind"] for r in text_refs)),
-        "text_references_to_title_26": sum(1 for r in text_refs if r["target_title"] == "26"),
-        "text_references_to_other_titles": sum(1 for r in text_refs
-                                               if r["target_kind"] == "usc" and r["target_title"] != "26"),
         "text_references_unresolved_in_title_26": sum(1 for r in text_refs if r["target_title"] == "26"
                                                       and not r["resolved_in_corpus"]),
         "distinct_section_to_section_links": len(s2s),
-        "most_cited_sections": [
+        "distinct_section_to_section_links_within_title_26": len(in_t26),
+        "most_cited_title_26_sections": [
             {"section": t, "citing_sections": n}
-            for t, n in Counter(t for _, t in s2s).most_common(25)
+            for t, n in Counter(t for _, t in in_t26).most_common(25)
         ],
     }
     (out_dir / "stats.json").write_text(json.dumps(stats, indent=2) + "\n")
