@@ -1,0 +1,30 @@
+[package]
+name = "usc-kg"
+version = "0.2.0"
+edition = "2021"
+rust-version = "1.82"
+description = "US Code Title 26 into chunks and a TypeDB knowledge graph of its cross-references"
+publish = false
+
+[[bin]]
+name = "usc-kg"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+roxmltree = "0.20"
+fancy-regex = "0.14"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+typedb-driver = "3.15.0"
+typeql = "3.15.0"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+futures = "0.3"
+ureq = { version = "2", features = ["native-certs"] }
+
+[profile.release]
+opt-level = 3

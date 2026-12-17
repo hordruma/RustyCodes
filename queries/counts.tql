@@ -1,0 +1,31 @@
+# Counts to check a load against data/build/stats.json.
+
+match $x isa section, has is-stub false; reduce $sections = count;
+end;
+
+match $x isa section, has is-stub true; reduce $stub_sections = count;
+end;
+
+match $x isa chunk; reduce $chunks = count;
+end;
+
+match $r isa reference; reduce $references = count;
+end;
+
+match $r isa reference, has ref-scope "title-26"; reduce $title_26 = count;
+end;
+
+match $r isa reference, has ref-scope "same-section"; reduce $same_section = count;
+end;
+
+match $r isa reference, has ref-scope "other-title"; reduce $other_title = count;
+end;
+
+match $r isa reference, has ref-scope "external"; reduce $external = count;
+end;
+
+match $c isa containment; reduce $containment = count;
+end;
+
+match $c isa chunking; reduce $chunking = count;
+end;
