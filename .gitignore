@@ -1,0 +1,6 @@
+data/raw/
+data/build/
+data/typeql/
+__pycache__/
+*.pyc
+.venv/

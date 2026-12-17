@@ -1,0 +1,107 @@
+# TypeDB 3.x schema (TypeQL 3) for US Code Title 26 and its cross-references.
+#
+# Shape of the graph
+#
+#   title ─containment→ subtitle ─containment→ chapter → subchapter → part → subpart → section
+#   section ─chunking→ chunk                     (a section's text split into retrieval-sized pieces)
+#   chunk   ─reference→ provision | external-authority
+#   section ─reference→ ...                      (only for references found in notes, if loaded)
+#
+# A reference points at the unit the href names (usually a section) and keeps the
+# pinpoint (for example "(k)(2)") as an attribute, so pinpoints don't each need a node.
+# Provisions cited from other titles of the US Code (for example 42 U.S.C. § 1395) are
+# added as stub provisions with is-stub true, so cross-title citations stay queryable.
+
+define
+
+  # ---------------------------------------------------------------- attributes
+  attribute identifier, value string;        # USLM identifier, e.g. /us/usc/t26/s401
+  attribute num, value string;               # "401", "A", "1", "I"
+  attribute heading, value string;
+  attribute citation, value string;          # "26 U.S.C. § 401"
+  attribute status, value string;            # USLM status, e.g. "repealed"; empty when current
+  attribute title-number, value string;      # "26", "42"
+  attribute sort-order, value integer;       # document order within the title
+  attribute is-stub, value boolean;          # true when cited but not in the loaded title
+  attribute body-text, value string;         # full operative text (sections) or chunk text
+  attribute source-credit, value string;     # statutory source line of a section
+  attribute context-header, value string;    # "26 U.S.C. § 401. Qualified pension ..." for chunks
+  attribute ordinal, value integer;          # chunk number within its section
+  attribute char-count, value integer;
+  attribute start-unit, value string;        # identifier of the first unit in a chunk
+  attribute end-unit, value string;          # identifier of the last unit in a chunk
+  attribute href, value string;              # raw USLM href of a reference
+  attribute ref-text, value string;          # the words of the citation, e.g. "section 401(k)"
+  attribute pinpoint, value string;          # "(k)(2)"; empty when the whole unit is cited
+  attribute ref-context, value string;       # "text" (operative) or "note"
+  attribute source-unit, value string;       # identifier of the subdivision the citation sits in
+  attribute occurrences, value integer;      # times the same citation repeats in the same chunk
+  attribute authority-kind, value string;    # public-law, statute-at-large, act, cfr, other
+
+  # ---------------------------------------------------------------- hierarchy
+  entity provision @abstract,
+    owns identifier @key,
+    owns num,
+    owns heading,
+    owns citation,
+    owns status,
+    owns title-number,
+    owns sort-order,
+    owns is-stub,
+    plays containment:container,
+    plays containment:member,
+    plays reference:cited;
+
+  entity title sub provision;
+  entity subtitle sub provision;
+  entity chapter sub provision;
+  entity subchapter sub provision;
+  entity part sub provision;
+  entity subpart sub provision;
+  entity division sub provision;
+  entity subdivision sub provision;
+
+  entity section sub provision,
+    owns body-text,
+    owns source-credit,
+    owns char-count,
+    plays chunking:section,
+    plays reference:citing;
+
+  # ---------------------------------------------------------------- chunks
+  entity chunk,
+    owns identifier @key,
+    owns ordinal,
+    owns citation,
+    owns context-header,
+    owns start-unit,
+    owns end-unit,
+    owns body-text,
+    owns char-count,
+    plays chunking:chunk,
+    plays reference:citing;
+
+  # ---------------------------------------------------------------- non-USC authorities
+  entity external-authority,
+    owns identifier @key,
+    owns authority-kind,
+    plays reference:cited;
+
+  # ---------------------------------------------------------------- relations
+  relation containment,
+    relates container,
+    relates member;
+
+  relation chunking,
+    relates section,
+    relates chunk;
+
+  relation reference,
+    relates citing,
+    relates cited,
+    owns href,
+    owns ref-text,
+    owns pinpoint,
+    owns ref-context,
+    owns source-unit,
+    owns occurrences;

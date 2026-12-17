@@ -1,0 +1,30 @@
+# Example read queries (TypeQL 3). Written against schema/schema.tql but not yet
+# run against a TypeDB server; adjust if your server version rejects a form.
+
+# 1. What does § 401 cite, with pinpoints?
+match
+  $s isa section, has identifier "/us/usc/t26/s401";
+  $k isa chunking, links (section: $s, chunk: $c);
+  $r isa reference, links (citing: $c, cited: $t);
+  $t has citation $cited;
+fetch { "chunk": $c.identifier, "cites": $cited, "pinpoint": $r.pinpoint };
+
+# 2. Which sections cite § 61 (gross income)?
+match
+  $t isa section, has identifier "/us/usc/t26/s61";
+  $r isa reference, links (citing: $c, cited: $t);
+  $k isa chunking, links (section: $s, chunk: $c);
+  $s has citation $citing;
+fetch { "citing": $citing };
+
+# 3. Citations from Title 26 out to other titles of the US Code.
+match
+  $t isa provision, has is-stub true, has citation $cited;
+  $r isa reference, links (citing: $c, cited: $t);
+fetch { "cited": $cited, "chunk": $c.identifier };
+
+# 4. Everything inside subchapter A of chapter 1 (one level down).
+match
+  $p isa provision, has identifier "/us/usc/t26/stA/ch1/schA";
+  $x isa containment, links (container: $p, member: $m);
+fetch { "member": $m.citation, "heading": $m.heading };

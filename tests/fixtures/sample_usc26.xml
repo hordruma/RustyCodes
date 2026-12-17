@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC TEST FIXTURE. The structure follows the OLRC's USLM format, but the
+     words are made up for testing and are NOT the text of the Internal Revenue Code. -->
+<uscDoc xmlns="http://xml.house.gov/schemas/uslm/1.0" identifier="/us/usc/t26">
+  <meta><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/">Title 26</dc:title></meta>
+  <main>
+    <title identifier="/us/usc/t26">
+      <num value="26">Title 26—</num><heading>SAMPLE REVENUE CODE</heading>
+      <subtitle identifier="/us/usc/t26/stA">
+        <num value="A">Subtitle A—</num><heading>Sample Taxes</heading>
+        <chapter identifier="/us/usc/t26/stA/ch1">
+          <num value="1">CHAPTER 1—</num><heading>SAMPLE CHAPTER</heading>
+          <toc><tocItem><ref href="/us/usc/t26/s999">should be ignored</ref></tocItem></toc>
+          <subchapter identifier="/us/usc/t26/stA/ch1/schA">
+            <num value="A">Subchapter A—</num><heading>Sample Subchapter</heading>
+            <part identifier="/us/usc/t26/stA/ch1/schA/ptI">
+              <num value="I">PART I—</num><heading>SAMPLE PART</heading>
+              <section identifier="/us/usc/t26/s1">
+                <num value="1">§ 1.</num><heading> Sample tax imposed</heading>
+                <subsection identifier="/us/usc/t26/s1/a">
+                  <num value="a">(a)</num><heading> General rule</heading>
+                  <chapeau>A sample amount applies, except as provided in <ref href="/us/usc/t26/s2">section 2</ref>—</chapeau>
+                  <paragraph identifier="/us/usc/t26/s1/a/1">
+                    <num value="1">(1)</num><content>for sample filers described in <ref href="/us/usc/t26/s401/k/2">section 401(k)(2)</ref>, and</content>
+                  </paragraph>
+                  <paragraph identifier="/us/usc/t26/s1/a/2">
+                    <num value="2">(2)</num><content>for other sample filers, as defined in <ref href="/us/usc/t42/s1395">section 1395 of title 42</ref>.</content>
+                  </paragraph>
+                  <continuation>This continuation text follows the paragraphs, under <ref href="/us/usc/t26/s2">section 2</ref>.</continuation>
+                </subsection>
+                <subsection identifier="/us/usc/t26/s1/b">
+                  <num value="b">(b)</num><heading> Cross reference</heading>
+                  <content>See <ref href="/us/pl/115/97">Public Law 115–97</ref> and <ref href="/us/usc/t26/stA/ch1/schA">subchapter A</ref>.<note type="footnote">Sample footnote, not operative.</note></content>
+                </subsection>
+                <sourceCredit>(Sample source credit, <ref href="/us/stat/68A/3">68A Stat. 3</ref>.)</sourceCredit>
+                <notes type="uscNote">
+                  <note topic="amendments"><heading>Amendments</heading>
+                    <p>Sample amendment note citing <ref href="/us/pl/99/514">Pub. L. 99–514</ref>, which added text reading:
+                      <quotedContent><section identifier="/us/usc/t26/s777"><num value="777">§ 777.</num><heading>Quoted, not real</heading></section></quotedContent>
+                    </p>
+                  </note>
+                </notes>
+              </section>
+              <section identifier="/us/usc/t26/s2">
+                <num value="2">§ 2.</num><heading> Sample definitions</heading>
+                <content>For purposes of <ref href="/us/usc/t26/s1">section 1</ref>, a sample term means a sample thing.</content>
+              </section>
+              <section identifier="/us/usc/t26/s3" status="repealed">
+                <num value="3">§ 3.</num><heading> Repealed. Sample Pub. L. 1–1</heading>
+              </section>
+              <section identifier="/us/usc/t26/s4">
+                <num value="4">§ 4.</num><heading> Sample long section</heading>
+                <subsection identifier="/us/usc/t26/s4/a"><num value="a">(a)</num><heading> First</heading><content>Alpha sentence one. Alpha sentence two refers to <ref href="/us/usc/t26/s1">section 1</ref>. Alpha sentence three.</content></subsection>
+                <subsection identifier="/us/usc/t26/s4/b"><num value="b">(b)</num><heading> Second</heading><content>Bravo sentence one. Bravo sentence two. Bravo sentence three refers to <ref href="/us/usc/t26/s2">section 2</ref>.</content></subsection>
+                <subsection identifier="/us/usc/t26/s4/c"><num value="c">(c)</num><heading> Third</heading>
+                  <paragraph identifier="/us/usc/t26/s4/c/1"><num value="1">(1)</num><content>Charlie paragraph one, a sample of moderate length for chunk tests.</content></paragraph>
+                  <paragraph identifier="/us/usc/t26/s4/c/2"><num value="2">(2)</num><content>Charlie paragraph two, also a sample, citing <ref href="/us/usc/t26/s1/b">subsection (b) of section 1</ref>.</content></paragraph>
+                </subsection>
+              </section>
+            </part>
+          </subchapter>
+        </chapter>
+      </subtitle>
+    </title>
+  </main>
+</uscDoc>
