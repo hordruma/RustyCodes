@@ -556,6 +556,13 @@ pub fn run(xml_path: &Path, out: &Path) -> Result<Value> {
     dump(&out.join("flags.jsonl"), &fl)?;
     dump(&out.join("definitions.jsonl"), &defs)?;
     dump(&out.join("sunsets.jsonl"), &suns)?;
+    let mut unit_ids: HashSet<String> = w.units.iter().map(|u| u.identifier.clone()).collect();
+    unit_ids.extend(w.sections.iter().map(|(_, id)| id.clone()));
+    let tm = crate::temporal::extract(&doc, &unit_ids);
+    dump(&out.join("laws.jsonl"), &tm.laws)?;
+    dump(&out.join("amendments.jsonl"), &tm.amendments)?;
+    dump(&out.join("timings.jsonl"), &tm.timings)?;
+    dump(&out.join("taking-effect.jsonl"), &tm.taking_effect)?;
     let stats = json!({
         "units": w.units.len(),
         "units_by_kind": count(w.units.iter().map(|u| u.kind.as_str())),
@@ -567,6 +574,16 @@ pub fn run(xml_path: &Path, out: &Path) -> Result<Value> {
         "definitions_by_scope": count(defs.iter().map(|d| d.scope_kind.as_str())),
         "borrowed_by_lender_scope": count(defs.iter().filter_map(|d| d.lender_scope.as_deref())),
         "sunsets": suns.len(),
+        "laws": tm.laws.len(),
+        "laws_with_enactment_date": tm.laws.iter().filter(|l| l.enacted.is_some()).count(),
+        "amendments": tm.amendments.len(),
+        "amendments_by_action": count(tm.amendments.iter().map(|a| a.action.as_str())),
+        "amendments_resolved_below_section": tm.amendments.iter().filter(|a| a.target != a.section).count(),
+        "timings": tm.timings.len(),
+        "timings_by_origin": count(tm.timings.iter().map(|t| t.origin.as_str())),
+        "timings_by_trigger": count(tm.timings.iter().map(|t| t.trigger.as_str())),
+        "taking_effect_pairs": tm.taking_effect.len(),
+        "amendments_with_a_timing": tm.taking_effect.iter().map(|x| x.amendment.as_str()).collect::<HashSet<_>>().len(),
     });
     fs::write(out.join("audit-stats.json"), serde_json::to_string_pretty(&stats)?)?;
     Ok(stats)

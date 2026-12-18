@@ -57,6 +57,19 @@ define
   attribute sunset-date, value string;       # "December 31, 2025"
   attribute sunset-year, value integer;
 
+  # temporal layer (src/temporal.rs): when each piece applies
+  attribute enacted-on, value date;          # a public law's enactment date
+  attribute congress, value integer;
+  attribute law-number, value integer;
+  attribute law-section, value string;       # "70431": a section of the amending law
+  attribute amendment-year, value integer;
+  attribute amendment-action, value string;  # added, struck, substituted, inserted, redesignated, amended-generally, repealed, other
+  attribute target-text, value string;       # "Subsec. (b)(4)" as the Amendments note writes it
+  attribute time-origin, value string;       # operative-text, effectiveDate, effectiveDateOfAmendment, terminationDate, prospectiveAmendment
+  attribute time-trigger, value string;      # taxable-year-begins, placed-in-service, issued, acquired, paid-or-incurred, ...
+  attribute time-bound, value string;        # after, before, on-or-after, on-or-before
+  attribute bound-date, value date;
+
   # ---------------------------------------------------------------- hierarchy
   entity provision @abstract,
     owns identifier @key,
@@ -73,7 +86,9 @@ define
     plays flagging:location,
     plays defining:definer,
     plays borrowing:lender,
-    plays sunsetting:subject;
+    plays sunsetting:subject,
+    plays amending:amended,
+    plays timing:subject;
 
   entity title sub provision;
   entity subtitle sub provision;
@@ -187,3 +202,51 @@ define
   relation sunsetting,
     relates clause,
     relates subject;
+
+  # ---------------------------------------------------------------- temporal layer
+  # A dated condition ("taxable years beginning after December 31, 2025") from the
+  # operative text of a unit or from an effective-date note on its section. A note's
+  # condition also links the law it is about, and each amendment it governs.
+  entity public-law,
+    owns identifier @key,                    # /us/pl/119/21
+    owns citation,
+    owns congress,
+    owns law-number,
+    owns enacted-on,
+    plays amending:law,
+    plays timing:law;
+
+  entity amendment,                          # one line of a section's Amendments note, for one law
+    owns identifier @key,
+    owns amendment-year,
+    owns amendment-action,
+    owns target-text,
+    owns law-section,
+    owns definition-text,
+    plays amending:amendment,
+    plays taking-effect:amendment;
+
+  relation amending,
+    relates amendment,
+    relates law,
+    relates amended;
+
+  entity time-condition,
+    owns identifier @key,
+    owns time-origin,
+    owns time-trigger,
+    owns time-bound,
+    owns bound-date,
+    owns law-section @card(0..),
+    owns definition-text,
+    plays timing:condition,
+    plays taking-effect:condition;
+
+  relation timing,
+    relates condition,
+    relates subject,
+    relates law;
+
+  relation taking-effect,                    # an effective-date note line -> the amendments it governs
+    relates amendment,
+    relates condition;

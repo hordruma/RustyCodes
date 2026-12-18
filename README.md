@@ -47,6 +47,7 @@ same records, apart from the chapter 38 fix above and the stub fix below.)
 src/main.rs             command line: fetch, parse, check, emit, load, query
 src/fetch.rs            download + unpack Title 26 USLM XML, write SOURCE.json
 src/parse.rs            hierarchy, section text, chunks, cross-references -> JSONL
+src/temporal.rs         laws, amendments, effective/termination dates -> JSONL
 src/cite.rs             reads citations written as plain text ("section 401(k)(2)", "this chapter")
 src/load.rs             JSONL -> TypeQL; check it, write .tql files, load into TypeDB, run queries
 src/model.rs            the JSONL record types
@@ -54,6 +55,7 @@ src/tests.rs            tests (synthetic fixture in tests/fixtures, made-up cita
 schema/schema.tql       TypeDB 3.x schema (the ontology)
 queries/examples.tql    example read queries
 queries/counts.tql      counts to check a load against stats.json
+queries/temporal.tql    questions about dates: what applies when, what is still to come
 data/raw/               fetched zip + XML (not committed)
 data/build/             parsed JSONL + stats.json (not committed)
 data/typeql/            generated .tql (not committed)
@@ -151,6 +153,39 @@ notes. Each candidate needs the statute text read before it is called a flaw.
 
 The whole load, with the audit layer, took about 2 minutes on TypeDB CE 3.16.0-rc1.
 All twelve audit queries run and return answers.
+
+## Temporal layer (dates)
+
+`usc-kg audit` also writes `laws.jsonl`, `amendments.jsonl`, `timings.jsonl` and
+`taking-effect.jsonl` (src/temporal.rs), and `usc-kg load` puts them in TypeDB as:
+
+- `public-law` (citation, congress, law-number, enacted-on as a `date`)
+- `amendment` (year, action, the text it targets, the section of the amending law),
+  linked by `amending` to its law and to the unit it changed
+- `time-condition` (origin, trigger, bound, bound-date as a `date`), linked by
+  `timing` to the unit it governs and the law it came from
+- `taking-effect`, linking an amendment to the conditions that say when it applies
+
+Origins are the operative text, effective date notes, effective date of amendment
+notes, termination notes and prospective amendments. The trigger says what the date
+is measured by (taxable years beginning, placed in service, stock issued, and so on);
+the bound says before, after, on or before, on or after.
+
+On release 119-154: 930 laws (859 with an enactment date), 27,053 amendments
+(22,898 resolved below section level), 14,386 dated conditions, 29,987 links from
+amendments to conditions, covering 16,513 amendments. Links are made at the level of
+a section of the amending law, so where a note names only that section an amendment
+can link to more than one condition. "Years beginning" without "taxable" is
+classified as other.
+
+```
+usc-kg query queries/temporal.tql
+```
+
+T1 lists amendments still to take effect after a given day, T2 every amendment one
+law made with its dates, T3 rules that end by their own words, T4 citations to such
+rules, T5 companion amendments in one law with different start dates, T6 the dated
+conditions on one section.
 
 ## What the parser does
 

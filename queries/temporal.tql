@@ -1,0 +1,86 @@
+# Temporal queries (TypeQL 3). Needs the temporal layer, written by `usc-kg audit`
+# (laws, amendments, timings, taking-effect) and loaded by `usc-kg load`.
+#   usc-kg query queries/temporal.tql --limit 50
+# Dates are TypeDB `date` values. Change 2026-12-18 to the day you want to ask about.
+
+# T1. Changes still to come: amendments whose effective-date note gives a start date
+#     after the day asked about, with the unit each one changes.
+match
+  $l isa public-law, has citation $law;
+  $x isa amending, links (amendment: $a, law: $l, amended: $p);
+  $p has identifier $unit;
+  $a has amendment-action $what;
+  $e isa taking-effect, links (amendment: $a, condition: $t);
+  $t has time-trigger $trig, has time-bound $b, has bound-date $d;
+  $b like "after|on-or-after";
+  $d >= 2026-12-18;
+fetch { "law": $law, "unit": $unit, "action": $what, "applies to": $trig, "bound": $b, "from": $d };
+end;
+
+# T2. Every amendment one law made, and when each takes effect (here Pub. L. 119-21).
+match
+  $l isa public-law, has identifier "/us/pl/119/21";
+  $x isa amending, links (amendment: $a, law: $l, amended: $p);
+  $p has identifier $unit;
+  $a has amendment-action $what, has law-section $ls;
+  $e isa taking-effect, links (amendment: $a, condition: $t);
+  $t has time-trigger $trig, has time-bound $b, has bound-date $d;
+fetch { "unit": $unit, "law section": $ls, "action": $what, "applies to": $trig, "bound": $b, "date": $d };
+end;
+
+# T3. Rules that end by their own words: operative text that applies only to things
+#     before a date that has passed.
+match
+  $t isa time-condition, has time-origin "operative-text", has time-bound $b, has bound-date $d, has time-trigger $trig, has definition-text $words;
+  $b like "before|on-or-before";
+  $d < 2026-12-18;
+  $x isa timing, links (condition: $t, subject: $p);
+  $p has identifier $unit;
+  not { $p has status $s; };
+fetch { "unit": $unit, "applies to": $trig, "until": $d, "words": $words };
+end;
+
+# T4. Citations to a rule that has ended: a chunk cites a unit whose own text limits
+#     it to things before a past date. If the citing rule still runs, the citation
+#     may now do nothing.
+match
+  $k isa chunking, links (section: $s, chunk: $c);
+  $s has citation $citing;
+  not { $s has status $st; };
+  $l isa pinpoint-link, links (citing: $c, target: $u), has href $href;
+  $x isa timing, links (condition: $t, subject: $u);
+  $t has time-origin "operative-text", has time-bound $b, has bound-date $d, has time-trigger $trig;
+  $b like "before|on-or-before";
+  $d < 2026-12-18;
+fetch { "citing": $citing, "cites": $href, "cited rule ends": $d, "measured by": $trig };
+end;
+
+# T5. One law, one section, more than one start date: companion amendments that take
+#     effect at different times, which can leave a window where one applies without
+#     the other.
+match
+  $l isa public-law, has citation $law;
+  $x1 isa amending, links (amendment: $a1, law: $l, amended: $p1);
+  $x2 isa amending, links (amendment: $a2, law: $l, amended: $p2);
+  $c1 isa containment, links (container: $s, member: $p1);
+  $s isa section, has citation $sec;
+  $e1 isa taking-effect, links (amendment: $a1, condition: $t1);
+  $e2 isa taking-effect, links (amendment: $a2, condition: $t2);
+  $t1 has time-bound "after", has bound-date $d1, has time-trigger $g1;
+  $t2 has time-bound "after", has bound-date $d2, has time-trigger $g2;
+  $d1 < $d2;
+  $p1 has identifier $u1; $p2 has identifier $u2;
+  $u2 like "^/us/usc/t26/s[0-9A-Za-z-]+";
+  $a1 has amendment-year $y; $y >= 2017;
+fetch { "law": $law, "section": $sec, "earlier": $u1, "from": $d1, "by": $g1, "later": $u2, "to": $d2, "by2": $g2 };
+end;
+
+# T6. Units in force on a given day, by the dated conditions on them: the starts and
+#     ends that bracket 2026-12-18 for one section (here section 168).
+match
+  $x isa timing, links (condition: $t, subject: $p);
+  $p has identifier $unit;
+  $unit like "^/us/usc/t26/s168(/|$)";
+  $t has time-origin $o, has time-trigger $trig, has time-bound $b, has bound-date $d;
+fetch { "unit": $unit, "from": $o, "applies to": $trig, "bound": $b, "date": $d };
+end;

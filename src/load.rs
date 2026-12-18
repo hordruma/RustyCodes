@@ -333,7 +333,7 @@ fn audit_batches(build: &Path, provisions: &[Provision], refs: &[(Ref, u64)]) ->
             )
         })
         .collect();
-    Ok(vec![
+    let mut out: Batches = vec![
         ("70-units", unit_inserts),
         ("71-unit-containment", unit_containment),
         ("72-pinpoint-links", pinpoints),
@@ -344,6 +344,110 @@ fn audit_batches(build: &Path, provisions: &[Provision], refs: &[(Ref, u64)]) ->
         ("77-borrowing", borrowing),
         ("78-sunsets", sunset_inserts),
         ("79-sunsetting", sunsetting),
+    ];
+    if build.join("timings.jsonl").exists() {
+        out.extend(temporal_batches(build, &known)?);
+    }
+    Ok(out)
+}
+
+// ------------------------------------------------------------------ temporal layer
+fn temporal_batches(build: &Path, known: &HashSet<String>) -> Result<Batches> {
+    use crate::temporal::{Amendment, Law, TakingEffect, Timing};
+    let laws: Vec<Law> = read_jsonl(&build.join("laws.jsonl"))?;
+    let amends: Vec<Amendment> = read_jsonl(&build.join("amendments.jsonl"))?;
+    let timings: Vec<Timing> = read_jsonl(&build.join("timings.jsonl"))?;
+    let te: Vec<TakingEffect> = read_jsonl(&build.join("taking-effect.jsonl"))?;
+    let law_ids: HashSet<&str> = laws.iter().map(|l| l.identifier.as_str()).collect();
+    let law_inserts = laws
+        .iter()
+        .map(|l| {
+            format!(
+                "insert $l isa public-law, has identifier {}, has citation {}, has congress {}, has law-number {}{};",
+                q(&l.identifier),
+                q(&l.citation),
+                l.congress,
+                l.number,
+                l.enacted.as_ref().map(|d| format!(", has enacted-on {d}")).unwrap_or_default()
+            )
+        })
+        .collect();
+    let amend_inserts = amends
+        .iter()
+        .map(|a| {
+            format!(
+                "insert $a isa amendment, has identifier {}, has amendment-action {}{}{}{}, has definition-text {};",
+                q(&a.identifier),
+                q(&a.action),
+                a.year.map(|y| format!(", has amendment-year {y}")).unwrap_or_default(),
+                has("target-text", Some(&a.target_text)),
+                has("law-section", Some(&a.law_section)),
+                q(&a.text)
+            )
+        })
+        .collect();
+    let amending = amends
+        .iter()
+        .filter(|a| known.contains(&a.target) && law_ids.contains(a.law.as_str()))
+        .map(|a| {
+            format!(
+                "match $a isa amendment, has identifier {}; $l isa public-law, has identifier {}; $p isa provision, has identifier {}; insert $x isa amending, links (amendment: $a, law: $l, amended: $p);",
+                q(&a.identifier),
+                q(&a.law),
+                q(&a.target)
+            )
+        })
+        .collect();
+    let time_inserts = timings
+        .iter()
+        .map(|t| {
+            let secs: String = t.law_sections.iter().map(|s| format!(", has law-section {}", q(s))).collect();
+            format!(
+                "insert $t isa time-condition, has identifier {}, has time-origin {}, has time-trigger {}, has time-bound {}, has bound-date {}{}, has definition-text {};",
+                q(&t.identifier),
+                q(&t.origin),
+                q(&t.trigger),
+                q(&t.bound),
+                t.date,
+                secs,
+                q(&t.text)
+            )
+        })
+        .collect();
+    let timing_links = timings
+        .iter()
+        .filter(|t| known.contains(&t.subject))
+        .map(|t| match t.laws.first().filter(|l| law_ids.contains(l.as_str())) {
+            Some(l) => format!(
+                "match $t isa time-condition, has identifier {}; $p isa provision, has identifier {}; $l isa public-law, has identifier {}; insert $x isa timing, links (condition: $t, subject: $p, law: $l);",
+                q(&t.identifier),
+                q(&t.subject),
+                q(l)
+            ),
+            None => format!(
+                "match $t isa time-condition, has identifier {}; $p isa provision, has identifier {}; insert $x isa timing, links (condition: $t, subject: $p);",
+                q(&t.identifier),
+                q(&t.subject)
+            ),
+        })
+        .collect();
+    let effect = te
+        .iter()
+        .map(|e| {
+            format!(
+                "match $a isa amendment, has identifier {}; $t isa time-condition, has identifier {}; insert $x isa taking-effect, links (amendment: $a, condition: $t);",
+                q(&e.amendment),
+                q(&e.timing)
+            )
+        })
+        .collect();
+    Ok(vec![
+        ("80-public-laws", law_inserts),
+        ("81-amendments", amend_inserts),
+        ("82-amending", amending),
+        ("83-time-conditions", time_inserts),
+        ("84-timing", timing_links),
+        ("85-taking-effect", effect),
     ])
 }
 
