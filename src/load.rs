@@ -348,6 +348,10 @@ fn audit_batches(build: &Path, provisions: &[Provision], refs: &[(Ref, u64)]) ->
     if build.join("timings.jsonl").exists() {
         out.extend(temporal_batches(build, &known)?);
     }
+    let rel = build.join("relationships.json");
+    if rel.exists() {
+        out.extend(crate::relations::batches(&crate::relations::read(&rel)?, &known));
+    }
     Ok(out)
 }
 

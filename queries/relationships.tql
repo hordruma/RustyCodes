@@ -1,0 +1,29 @@
+# Relationship layer (data/build/relationships.json). Gap queries.
+
+# R1. Kinds of relative that 267(b) relates directly but 1239 does not.
+match $a isa relationship-rule, has identifier "267(b)"; $b isa relationship-rule, has identifier "1239(b)-(c)";
+  $k isa kinship, has identifier $kid;
+  covering (rule: $a, relative: $k), has coverage-code "Y";
+  covering (rule: $b, relative: $k), has coverage-code $c; not { $c == "Y"; };
+select $kid, $c;
+end;
+
+# R2. Relatives no income-tax rule relates at all (code N everywhere except the transfer-tax and grantor rules).
+match $k isa kinship, has identifier $kid;
+  not { $r isa relationship-rule, has identifier $rid; covering (rule: $r, relative: $k), has coverage-code $c;
+        not { $c == "N"; }; not { $c == "?"; }; not { $rid == "2701"; }; not { $rid == "2704(c)(2)"; }; not { $rid == "672(c)"; }; };
+select $kid;
+end;
+
+# R3. For each scenario, the rules that miss it.
+match $s isa scenario, has identifier $sid; $r isa relationship-rule, has identifier $rid;
+  catching (rule: $r, scenario: $s), has outcome "not-caught";
+select $sid, $rid;
+end;
+
+# R4. Scenarios that BEAT/6038A catch but the 267 loss rule misses.
+match $s isa scenario, has identifier $sid;
+  $a isa relationship-rule, has identifier "59A(g)"; catching (rule: $a, scenario: $s), has outcome "caught";
+  $b isa relationship-rule, has identifier "267(b)"; catching (rule: $b, scenario: $s), has outcome "not-caught";
+select $sid;
+end;

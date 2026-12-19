@@ -88,7 +88,8 @@ define
     plays borrowing:lender,
     plays sunsetting:subject,
     plays amending:amended,
-    plays timing:subject;
+    plays timing:subject,
+    plays rule-source:source;
 
   entity title sub provision;
   entity subtitle sub provision;
@@ -250,3 +251,52 @@ define
   relation taking-effect,                    # an effective-date note line -> the amendments it governs
     relates amendment,
     relates condition;
+
+  # ---------------------------------------------------------------- relationship layer
+  # Who each anti-abuse rule treats as related (usc-kg reads data/build/relationships.json,
+  # a matrix built from the statute text). A rule covers a kind of relative with a code:
+  # Y related directly, A only through ownership attribution, C conditional, 1 one way only,
+  # N not covered, ? the statute is silent. A scenario is an entity relationship, and
+  # each rule either catches it, misses it, or is uncertain on the text alone.
+  attribute rule-effect, value string;
+  attribute threshold-text, value string;
+  attribute ownership-measure, value string;
+  attribute attribution-text, value string;
+  attribute quote-text, value string;
+  attribute coverage-code, value string;
+  attribute outcome, value string;           # caught, not-caught, uncertain
+  attribute description, value string;
+
+  entity relationship-rule,
+    owns identifier @key,                    # "267(b)", "954(d)(3)"
+    owns rule-effect,
+    owns threshold-text,
+    owns ownership-measure,
+    owns attribution-text,
+    owns quote-text @card(0..),
+    plays rule-source:rule,
+    plays covering:rule,
+    plays catching:rule;
+
+  entity kinship,
+    owns identifier @key,                    # sibling, aunt_uncle, ...
+    plays covering:relative;
+
+  entity scenario,
+    owns identifier @key,
+    owns description,
+    plays catching:scenario;
+
+  relation rule-source,
+    relates rule,
+    relates source;
+
+  relation covering,
+    relates rule,
+    relates relative,
+    owns coverage-code;
+
+  relation catching,
+    relates rule,
+    relates scenario,
+    owns outcome;

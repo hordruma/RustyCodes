@@ -14,6 +14,7 @@ mod fetch;
 mod load;
 mod model;
 mod parse;
+mod relations;
 mod temporal;
 #[cfg(test)]
 mod tests;
